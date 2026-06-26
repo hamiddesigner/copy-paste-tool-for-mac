@@ -3,16 +3,23 @@ import SwiftUI
 
 /// Owns the menu-bar status item and the floating panel.
 /// Left-click toggles the panel; right-click shows a small menu (Quit, Settings later).
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var statusItem: NSStatusItem!
-    private let panel = ClipPanel()
+    private var panel: ClipPanel!
     private var outsideClickMonitor: Any?
+
+    private let store = ClipStore()
+    private lazy var monitor = ClipboardMonitor(store: store)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Background agent: no Dock icon. LSUIElement already does this; set it
         // explicitly too so it holds regardless of how the binary is launched.
         NSApp.setActivationPolicy(.accessory)
+
+        panel = ClipPanel(store: store)
+        monitor.start() // begin polling the clipboard
 
         setupStatusItem()
 

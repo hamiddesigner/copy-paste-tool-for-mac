@@ -6,7 +6,7 @@ import SwiftUI
 /// can still become key so the search field (Phase 3) and keyboard nav work.
 final class ClipPanel: NSPanel {
 
-    init() {
+    init(store: ClipStore) {
         super.init(
             contentRect: NSRect(x: 0, y: 0, width: Theme.panelWidth, height: 300),
             styleMask: [.nonactivatingPanel, .borderless, .fullSizeContentView],
@@ -29,7 +29,7 @@ final class ClipPanel: NSPanel {
         titlebarAppearsTransparent = true
         isMovableByWindowBackground = false
 
-        let hosting = NSHostingView(rootView: PanelView())
+        let hosting = NSHostingView(rootView: PanelView(store: store))
         hosting.wantsLayer = true
         hosting.layer?.backgroundColor = .clear
         contentView = hosting

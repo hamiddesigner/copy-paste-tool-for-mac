@@ -12,12 +12,17 @@ Phased plan from the build prompt. Commit after each phase.
 - [x] Dismiss on outside click
 - [x] `build-app.sh` builds + bundles + signs + (optionally) launches
 
-## Phase 2 — Capture
-- [ ] `ClipboardMonitor` — `changeCount` polling (~0.4s)
-- [ ] Concealed-type filtering (`org.nspasteboard.*`) + consecutive-dedupe
-- [ ] `ClipType` enum + `ClipDetector` (URL / hex color / code heuristic)
-- [ ] `Clip` @Model + `ClipStore` insert; images saved to sandbox container
-- [ ] Print captured clips to verify
+## Phase 2 — Capture ✅
+- [x] `ClipboardMonitor` — `changeCount` polling (0.4s, `.common` runloop mode)
+- [x] Concealed-type filtering (`org.nspasteboard.*`) + consecutive-dedupe
+- [x] `ClipType` enum + `ClipDetector` (URL / hex+rgb color / code heuristic)
+- [x] `Clip` + `ClipStore` insert; images saved to sandbox container
+- [x] Verified all 6 types capture; dedupe + concealed-skip confirmed; survives restart
+- [x] Live capture list in the panel (placeholder until Phase 3's full UI)
+
+> **Persistence note:** spec calls for SwiftData `@Model`, but its macro plugin ships
+> only with full Xcode (absent on this CLT-only Mac). `Clip`/`ClipStore` use a JSON
+> store with a SwiftData-shaped API for now; swap to `@Model` at the Xcode/MAS stage.
 
 ## Phase 3 — Panel UI
 - [ ] `PanelView`: search + filter chips (live counts) + Pinned/Recent sections
