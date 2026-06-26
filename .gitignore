@@ -1,0 +1,15 @@
+# SwiftPM
+.build/
+.swiftpm/
+Package.resolved
+
+# Assembled app bundle (produced by build-app.sh)
+build/
+
+# macOS
+.DS_Store
+
+# Xcode (when the MAS target is added later)
+*.xcuserstate
+xcuserdata/
+DerivedData/
