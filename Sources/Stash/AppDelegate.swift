@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import Combine
 
 /// Owns the menu-bar status item and the floating panel.
 /// Left-click toggles the panel; right-click shows a small menu (Quit, Settings later).
@@ -9,19 +10,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private var panel: ClipPanel!
     private var outsideClickMonitor: Any?
+    private var cleanupTimer: Timer?
+    private let hotKey = GlobalHotKey()
+    private var cancellables = Set<AnyCancellable>()
 
     private let store = ClipStore()
-    private lazy var monitor = ClipboardMonitor(store: store)
+    private let settings = SettingsStore()
+    private lazy var monitor = ClipboardMonitor(store: store, settings: settings)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Background agent: no Dock icon. LSUIElement already does this; set it
         // explicitly too so it holds regardless of how the binary is launched.
         NSApp.setActivationPolicy(.accessory)
 
-        panel = ClipPanel(store: store, onClose: { [weak self] in self?.hidePanel() })
+        panel = ClipPanel(store: store, settings: settings,
+                          onClose: { [weak self] in self?.hidePanel() })
         // A self-initiated copy-back tells the monitor to ignore that change.
         store.suppressNextCapture = { [weak self] in self?.monitor.suppressNext() }
         monitor.start() // begin polling the clipboard
+        startCleanup()  // 3-hour auto-clear (pins protected)
+
+        // Global hotkey (default ⌘⇧V) toggles the panel; re-registers when changed.
+        hotKey.onFire = { [weak self] in self?.togglePanel() }
+        settings.$hotKey
+            .sink { [weak self] in self?.hotKey.register($0) }
+            .store(in: &cancellables)
 
         setupStatusItem()
 
@@ -131,6 +144,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    // MARK: 3-hour auto-clear
+
+    private func startCleanup() {
+        runCleanupIfEnabled()
+        let timer = Timer(timeInterval: 300, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.runCleanupIfEnabled() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        cleanupTimer = timer
+    }
+
+    private func runCleanupIfEnabled() {
+        guard settings.autoClear else { return }
+        let removed = store.runCleanup()
+        if removed > 0 { NSLog("[Stash] auto-clear removed \(removed) clip(s) older than 3h") }
+    }
+
     // MARK: Self-test (STASH_SELFTEST=1) — verifies store actions without UI gestures.
 
     private func runSelfTest() {
@@ -164,7 +194,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.store.delete(clip)
             let gone = !self.store.clips.contains { $0.id == clip.id }
             report("delete:   gone=\(gone)  [\(gone ? "PASS" : "FAIL")]")
+
+            self.testCleanup(report)
             report("done")
         }
+    }
+
+    /// Inserts an old unpinned clip + an old pinned clip and verifies 3h cleanup
+    /// removes only the unpinned one.
+    private func testCleanup(_ report: (String) -> Void) {
+        func makeOld(_ tag: String, pinned: Bool) -> Clip {
+            store.insert(CapturedClip(type: .text, content: tag, sourceAppName: "selftest",
+                                      sourceBundleID: nil, contentHash: ClipboardMonitor.sha("\(tag)-\(UUID())")))
+            let clip = store.clips.first!
+            clip.createdAt = Date().addingTimeInterval(-4 * 3600) // 4h ago
+            if pinned { clip.isPinned = true }
+            return clip
+        }
+        let oldUnpinned = makeOld("SELFTEST-OLD-UNPINNED", pinned: false)
+        let oldPinned = makeOld("SELFTEST-OLD-PINNED", pinned: true)
+
+        let removed = store.runCleanup()
+        let unpinnedGone = !store.clips.contains { $0.id == oldUnpinned.id }
+        let pinnedKept = store.clips.contains { $0.id == oldPinned.id }
+        report("cleanup:  removed=\(removed) unpinnedGone=\(unpinnedGone) pinnedKept=\(pinnedKept)  [\(unpinnedGone && pinnedKept ? "PASS" : "FAIL")]")
+
+        store.delete(oldPinned) // tidy up the survivor
     }
 }

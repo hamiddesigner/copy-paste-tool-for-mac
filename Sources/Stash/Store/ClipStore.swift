@@ -116,6 +116,27 @@ final class ClipStore: ObservableObject {
         save()
     }
 
+    /// Deletes unpinned clips older than `maxAge`. Pinned clips are never removed;
+    /// an unpinned-after-pin clip ages from `unpinnedAt`, otherwise from `createdAt`.
+    @discardableResult
+    func runCleanup(maxAge: TimeInterval = 3 * 3600) -> Int {
+        let now = Date()
+        let expired = clips.filter { clip in
+            guard !clip.isPinned else { return false }
+            let reference = clip.unpinnedAt ?? clip.createdAt
+            return now.timeIntervalSince(reference) > maxAge
+        }
+        guard !expired.isEmpty else { return 0 }
+
+        for clip in expired {
+            if let url = imageURL(for: clip) { try? FileManager.default.removeItem(at: url) }
+        }
+        let ids = Set(expired.map(\.id))
+        clips.removeAll { ids.contains($0.id) }
+        save()
+        return expired.count
+    }
+
     // MARK: Persistence (JSON)
 
     private func load() {

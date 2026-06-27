@@ -44,12 +44,19 @@ Phased plan from the build prompt. Commit after each phase.
 > Context menu uses the native macOS vibrant menu (right-click + two-finger). The
 > preview's custom accent-hover menu skin can be layered in Phase 6 if wanted.
 
-## Phase 5 — Lifecycle
-- [ ] SwiftData persistence across restarts
-- [ ] 3-hour auto-clear (pins protected; unpin restarts the clock)
-- [ ] Settings popover: ignore password fields, pause capture, auto-clear, launch-at-login
-- [ ] Global hotkey (KeyboardShortcuts) recorder — default ⌘⇧V
-- [ ] Launch-at-login via `SMAppService`
+## Phase 5 — Lifecycle ✅
+- [x] Persistence across restarts (JSON; SwiftData at the Xcode stage)
+- [x] 3-hour auto-clear (pins protected; unpin restarts clock) — runs on launch + every 5m
+- [x] Settings popover: ignore password fields, pause capture, auto-clear, launch-at-login
+- [x] Global hotkey recorder — default ⌘⇧V (rebindable)
+- [x] Launch-at-login via `SMAppService`
+- [x] Verified cleanup via STASH_SELFTEST (removed unpinned, kept pinned); popover screenshot
+
+> **Hotkey note:** spec named the KeyboardShortcuts package, but it uses the `#Preview`
+> macro whose plugin ships only with full Xcode (absent under CLT). Implemented the
+> hotkey natively with Carbon `RegisterEventHotKey` instead — no dependency, no
+> Accessibility permission, App-Store-safe (it's what KeyboardShortcuts wraps).
+> Launch-at-login defaults to the actual `SMAppService` status (off until enabled).
 
 ## Phase 6 — Polish & ship-prep
 - [ ] App icon + status-bar template asset

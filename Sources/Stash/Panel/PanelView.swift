@@ -4,6 +4,7 @@ import SwiftUI
 /// Phase 4 adds interactions: click-to-copy, pin, context menu, keyboard nav, inline edit.
 struct PanelView: View {
     @ObservedObject var store: ClipStore
+    @ObservedObject var settings: SettingsStore
     var onClose: () -> Void = {}
 
     @State private var query = ""
@@ -12,6 +13,7 @@ struct PanelView: View {
     @State private var editingID: UUID?
     @State private var toastText: String?
     @State private var toastToken = 0
+    @State private var showSettings = false
 
     @FocusState private var focus: PanelFocus?
 
@@ -30,6 +32,7 @@ struct PanelView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .frame(width: Theme.panelWidth, height: Theme.panelMaxHeight)
+        .overlay(alignment: .topTrailing) { settingsLayer }
         .overlay(alignment: .top) {
             if let toastText {
                 ToastView(text: toastText).padding(.top, 9)
@@ -102,16 +105,36 @@ struct PanelView: View {
     }
 
     private var gear: some View {
-        // Settings popover is wired in Phase 5.
-        Image(systemName: "gearshape")
-            .font(.system(size: 13))
-            .foregroundStyle(Theme.ink2)
-            .frame(width: 28, height: 28)
-            .background(Color.white.opacity(0.05),
-                        in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.07), lineWidth: 0.5))
+        Button {
+            withAnimation(Theme.ease(0.25)) { showSettings.toggle() }
+        } label: {
+            Image(systemName: "gearshape")
+                .font(.system(size: 13))
+                .foregroundStyle(showSettings ? Theme.ink : Theme.ink2)
+                .rotationEffect(.degrees(showSettings ? 35 : 0))
+                .frame(width: 28, height: 28)
+                .background(Color.white.opacity(showSettings ? 0.10 : 0.05),
+                            in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.07), lineWidth: 0.5))
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private var settingsLayer: some View {
+        if showSettings {
+            ZStack(alignment: .topTrailing) {
+                Color.black.opacity(0.001)
+                    .contentShape(Rectangle())
+                    .onTapGesture { withAnimation(Theme.ease(0.2)) { showSettings = false } }
+                SettingsPopover(settings: settings)
+                    .padding(.top, 46)
+                    .padding(.trailing, 11)
+                    .transition(.scale(scale: 0.96, anchor: .topTrailing).combined(with: .opacity))
+            }
+        }
     }
 
     // MARK: List
@@ -275,6 +298,11 @@ struct PanelView: View {
 
     private func handleKey(_ press: KeyPress) -> KeyPress.Result {
         if editingID != nil { return .ignored } // the edit field owns keys
+
+        if showSettings {
+            if press.key == .escape { withAnimation(Theme.ease(0.2)) { showSettings = false }; return .handled }
+            return .ignored
+        }
 
         if press.modifiers.contains(.command) {
             if press.key == KeyEquivalent("p") {
