@@ -21,8 +21,8 @@ The app appears as a clipboard icon in the menu bar — **no Dock icon**. Click 
 icon to toggle the panel; right-click for the menu. Quit from the right-click menu.
 
 > **Mac App Store:** `Package.swift` opens directly in Xcode (File ▸ Open). The
-> dedicated app target + signing/provisioning for MAS submission is added in
-> Phase 6 once Xcode is installed.
+> dedicated app target + signing/provisioning for submission is documented in
+> [MAS.md](MAS.md). App icon art lives in [Icon/icon_1024.png](Icon/icon_1024.png).
 
 ## Stack
 

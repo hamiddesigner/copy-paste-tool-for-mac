@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import Combine
+import QuartzCore
 
 /// Owns the menu-bar status item and the floating panel.
 /// Left-click toggles the panel; right-click shows a small menu (Quit, Settings later).
@@ -100,7 +101,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func showPanel() {
         positionPanelUnderStatusItem()
-        panel.makeKeyAndOrderFront(nil)
+
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            panel.alphaValue = 1
+            panel.makeKeyAndOrderFront(nil)
+        } else {
+            // Drops from under the icon: fade in + slide down into place.
+            let destination = panel.frame.origin
+            panel.alphaValue = 0
+            panel.setFrameOrigin(NSPoint(x: destination.x, y: destination.y + 8))
+            panel.makeKeyAndOrderFront(nil)
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.24
+                ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.32, 0.72, 0, 1)
+                panel.animator().alphaValue = 1
+                panel.animator().setFrameOrigin(destination)
+            }
+        }
         startOutsideClickMonitor()
     }
 

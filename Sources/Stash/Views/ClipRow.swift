@@ -17,6 +17,9 @@ struct ClipRow: View {
     @State private var pasting = false
     @State private var editText = ""
     @FocusState private var editFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private func anim(_ duration: Double) -> Animation? { reduceMotion ? nil : Theme.ease(duration) }
 
     var body: some View {
         HStack(alignment: .top, spacing: 11) {
@@ -40,8 +43,8 @@ struct ClipRow: View {
         .scaleEffect(pasting ? 0.96 : 1)
         .onHover { hovering = $0 }
         .onTapGesture { if !isEditing { triggerCopy() } }
-        .animation(Theme.ease(0.18), value: hovering)
-        .animation(Theme.ease(0.18), value: isSelected)
+        .animation(anim(0.18), value: hovering)
+        .animation(anim(0.18), value: isSelected)
     }
 
     // MARK: Row background / border (hover + selection)
@@ -61,9 +64,11 @@ struct ClipRow: View {
     }
 
     private func triggerCopy() {
-        withAnimation(Theme.ease(0.1)) { pasting = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-            withAnimation(Theme.ease(0.3)) { pasting = false }
+        if !reduceMotion {
+            withAnimation(Theme.ease(0.1)) { pasting = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                withAnimation(Theme.ease(0.3)) { pasting = false }
+            }
         }
         onCopy()
     }
@@ -227,7 +232,7 @@ struct ClipRow: View {
         }
         .buttonStyle(.plain)
         .opacity(clip.isPinned || hovering || isSelected ? 1 : 0)
-        .animation(Theme.ease(0.2), value: hovering)
-        .animation(Theme.ease(0.2), value: isSelected)
+        .animation(anim(0.2), value: hovering)
+        .animation(anim(0.2), value: isSelected)
     }
 }

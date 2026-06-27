@@ -16,8 +16,11 @@ struct PanelView: View {
     @State private var showSettings = false
 
     @FocusState private var focus: PanelFocus?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private enum PanelFocus: Hashable { case search, list }
+
+    private func anim(_ duration: Double) -> Animation? { reduceMotion ? nil : Theme.ease(duration) }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -95,7 +98,7 @@ struct PanelView: View {
                     .strokeBorder(focus == .search ? Theme.accentRing : Color.white.opacity(0.09),
                                   lineWidth: focus == .search ? 1 : 0.5))
             .shadow(color: focus == .search ? Theme.accentSoft : .clear, radius: 3)
-            .animation(Theme.ease(0.3), value: focus)
+            .animation(anim(0.3), value: focus)
 
             gear
         }
@@ -106,7 +109,7 @@ struct PanelView: View {
 
     private var gear: some View {
         Button {
-            withAnimation(Theme.ease(0.25)) { showSettings.toggle() }
+            withAnimation(anim(0.25)) { showSettings.toggle() }
         } label: {
             Image(systemName: "gearshape")
                 .font(.system(size: 13))
@@ -128,7 +131,7 @@ struct PanelView: View {
             ZStack(alignment: .topTrailing) {
                 Color.black.opacity(0.001)
                     .contentShape(Rectangle())
-                    .onTapGesture { withAnimation(Theme.ease(0.2)) { showSettings = false } }
+                    .onTapGesture { withAnimation(anim(0.2)) { showSettings = false } }
                 SettingsPopover(settings: settings)
                     .padding(.top, 46)
                     .padding(.trailing, 11)
@@ -164,7 +167,7 @@ struct PanelView: View {
                 }
                 .onChange(of: selIndex) { _, _ in
                     if let id = selectedClip?.id {
-                        withAnimation(Theme.ease(0.2)) { proxy.scrollTo(id, anchor: .center) }
+                        withAnimation(anim(0.2)) { proxy.scrollTo(id, anchor: .center) }
                     }
                 }
             }
@@ -219,16 +222,18 @@ struct PanelView: View {
 
     private var readyState: some View {
         emptyBox(symbol: "doc.on.clipboard", title: "Stash is ready",
-                 message: "Copy something — it'll appear here.", gradientTile: true)
+                 message: "Copy something — it'll appear here.",
+                 gradientTile: true, hint: settings.hotKey.displayString)
     }
 
     private var noResults: some View {
         emptyBox(symbol: "magnifyingglass", title: "No clips match",
                  message: query.isEmpty ? "Nothing in \(active.label) yet." : "Nothing matches “\(query)”.",
-                 gradientTile: false)
+                 gradientTile: false, hint: nil)
     }
 
-    private func emptyBox(symbol: String, title: String, message: String, gradientTile: Bool) -> some View {
+    private func emptyBox(symbol: String, title: String, message: String,
+                          gradientTile: Bool, hint: String?) -> some View {
         VStack(spacing: 14) {
             ZStack {
                 if gradientTile {
@@ -245,6 +250,21 @@ struct PanelView: View {
                 Text(title).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.ink)
                 Text(message).font(.system(size: 12.5)).foregroundStyle(Theme.ink3)
                     .multilineTextAlignment(.center)
+            }
+            if let hint {
+                HStack(spacing: 5) {
+                    Text("Press").font(.system(size: 11)).foregroundStyle(Theme.ink4)
+                    Text(hint)
+                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .foregroundStyle(Theme.ink2)
+                        .padding(.horizontal, 7).padding(.vertical, 3)
+                        .background(Color.white.opacity(0.06),
+                                    in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5))
+                    Text("anytime").font(.system(size: 11)).foregroundStyle(Theme.ink4)
+                }
+                .padding(.top, 2)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -286,10 +306,10 @@ struct PanelView: View {
     private func showToast(_ text: String) {
         toastToken += 1
         let token = toastToken
-        withAnimation(Theme.ease(0.3)) { toastText = text }
+        withAnimation(anim(0.3)) { toastText = text }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) {
             if token == toastToken {
-                withAnimation(Theme.ease(0.3)) { toastText = nil }
+                withAnimation(anim(0.3)) { toastText = nil }
             }
         }
     }
@@ -300,7 +320,7 @@ struct PanelView: View {
         if editingID != nil { return .ignored } // the edit field owns keys
 
         if showSettings {
-            if press.key == .escape { withAnimation(Theme.ease(0.2)) { showSettings = false }; return .handled }
+            if press.key == .escape { withAnimation(anim(0.2)) { showSettings = false }; return .handled }
             return .ignored
         }
 

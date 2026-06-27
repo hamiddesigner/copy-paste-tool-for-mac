@@ -58,11 +58,16 @@ Phased plan from the build prompt. Commit after each phase.
 > Accessibility permission, App-Store-safe (it's what KeyboardShortcuts wraps).
 > Launch-at-login defaults to the actual `SMAppService` status (off until enabled).
 
-## Phase 6 — Polish & ship-prep
-- [ ] App icon + status-bar template asset
-- [ ] Onboarding/empty state, reduced-motion + keyboard-focus pass
-- [ ] Upward nub on the panel
-- [ ] Sandbox audit; Mac App Store Xcode target; archive build
+## Phase 6 — Polish & ship-prep ✅
+- [x] App icon (accent squircle + clipboard-stack glyph) → `Stash.icns` in the bundle
+- [x] Status-bar template icon (SF Symbol, adapts to light/dark)
+- [x] Onboarding hint (shows the hotkey) in the ready state
+- [x] Reduced-motion pass (gates row/panel/toast/settings animations + entrance)
+- [x] Panel entrance animation (fade + slide-down, "drops from the icon")
+- [x] Sandbox audit: App Sandbox on, signature valid, no Accessibility/private APIs
+- [x] Release build clean; MAS prep documented in [MAS.md](MAS.md)
+- [ ] Upward nub — deferred (needs icon-relative positioning; entrance covers the feel)
+- [ ] Adaptive panel height — deferred (fixed 380 + scroll)
 
 ## Out of v1 (TODO, do not build)
 iCloud sync · snippets library · OCR · QR · quick-paste ⌘1–9 · color-format conversion · auto-paste
