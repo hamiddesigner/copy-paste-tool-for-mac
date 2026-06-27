@@ -8,7 +8,7 @@ final class ClipPanel: NSPanel {
 
     init(store: ClipStore) {
         super.init(
-            contentRect: NSRect(x: 0, y: 0, width: Theme.panelWidth, height: 300),
+            contentRect: NSRect(x: 0, y: 0, width: Theme.panelWidth, height: Theme.panelMaxHeight),
             styleMask: [.nonactivatingPanel, .borderless, .fullSizeContentView],
             backing: .buffered,
             defer: false

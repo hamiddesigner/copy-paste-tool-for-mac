@@ -24,11 +24,15 @@ Phased plan from the build prompt. Commit after each phase.
 > only with full Xcode (absent on this CLT-only Mac). `Clip`/`ClipStore` use a JSON
 > store with a SwiftData-shaped API for now; swap to `@Model` at the Xcode/MAS stage.
 
-## Phase 3 — Panel UI
-- [ ] `PanelView`: search + filter chips (live counts) + Pinned/Recent sections
-- [ ] `ClipRow`: tile/thumbnail, 2-line preview, meta, hover pin
-- [ ] Type detection rendering + color swatch + toast
-- [ ] Match `stash-clipboard-preview.html` pixel-for-pixel
+## Phase 3 — Panel UI ✅
+- [x] `PanelView`: search + gear, filter chips (live counts), Pinned/Recent sections
+- [x] `ClipRow`: icon/color-swatch/image-thumbnail tile, 2-line preview, meta, hover pin
+- [x] `FilterChips` + `ClipFilter`; `ToastView` (frosted pill, ready for Phase 4)
+- [x] Empty/ready + no-results states; SF Symbols instead of preview's 📌/⌘ emoji
+- [x] Matched `stash-clipboard-preview.html` (verified via screenshot)
+
+> Deferred to Phase 6 polish: adaptive panel height (shrink-to-content under 380),
+> code-language badge. Settings popover (gear) is Phase 5.
 
 ## Phase 4 — Interactions
 - [ ] Click-to-copy + "Copied" toast
