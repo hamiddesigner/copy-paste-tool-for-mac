@@ -26,6 +26,11 @@ final class ClipboardMonitor {
     /// "Pause capture" / incognito toggle (wired to settings in Phase 5).
     var isPaused = false
 
+    /// Set when the app itself writes to the clipboard (copy-back), so the next
+    /// detected change is consumed without being re-captured.
+    private var suppressOnce = false
+    func suppressNext() { suppressOnce = true }
+
     /// Private-clipboard conventions used by password managers — never capture these.
     private let concealedTypes: Set<NSPasteboard.PasteboardType> = [
         NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"),
@@ -58,6 +63,8 @@ final class ClipboardMonitor {
         let count = pasteboard.changeCount
         guard count != lastChangeCount else { return }
         lastChangeCount = count
+
+        if suppressOnce { suppressOnce = false; return } // our own copy-back
 
         guard let captured = readPasteboard() else { return }
         store.insert(captured)

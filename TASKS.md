@@ -34,11 +34,15 @@ Phased plan from the build prompt. Commit after each phase.
 > Deferred to Phase 6 polish: adaptive panel height (shrink-to-content under 380),
 > code-language badge. Settings popover (gear) is Phase 5.
 
-## Phase 4 — Interactions
-- [ ] Click-to-copy + "Copied" toast
-- [ ] Pin toggle, keyboard nav (↑↓ ⏎ ⌘P ⌫ / Esc)
-- [ ] Context menu (Copy / Pin / Edit / Delete; Delete red; Edit hidden for images)
-- [ ] Inline edit (⏎ save / Esc cancel)
+## Phase 4 — Interactions ✅
+- [x] Click-to-copy + "Copied" toast; copy-back suppressed so it isn't re-captured
+- [x] Pin toggle (button + ⌘P + menu); keyboard nav (↑↓ ⏎ ⌘P ⌫ / Esc)
+- [x] Context menu (Copy / Pin / Edit / Delete; Delete red; Edit hidden for images)
+- [x] Inline edit (⏎ save / Esc cancel); row selection highlight
+- [x] Verified store actions via STASH_SELFTEST (copy/pin/edit/delete/suppress all PASS)
+
+> Context menu uses the native macOS vibrant menu (right-click + two-finger). The
+> preview's custom accent-hover menu skin can be layered in Phase 6 if wanted.
 
 ## Phase 5 — Lifecycle
 - [ ] SwiftData persistence across restarts

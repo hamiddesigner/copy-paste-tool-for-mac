@@ -1,14 +1,21 @@
 import SwiftUI
 
 /// Root SwiftUI content of the floating panel — matches `stash-clipboard-preview.html`.
-/// Phase 3: search + filter chips + Pinned/Recent list + the real `ClipRow`.
-/// Interactions (click-to-copy, pin, context menu, keyboard, edit) land in Phase 4.
+/// Phase 4 adds interactions: click-to-copy, pin, context menu, keyboard nav, inline edit.
 struct PanelView: View {
     @ObservedObject var store: ClipStore
+    var onClose: () -> Void = {}
 
     @State private var query = ""
     @State private var active: ClipFilter = .all
-    @FocusState private var searchFocused: Bool
+    @State private var selIndex = 0
+    @State private var editingID: UUID?
+    @State private var toastText: String?
+    @State private var toastToken = 0
+
+    @FocusState private var focus: PanelFocus?
+
+    private enum PanelFocus: Hashable { case search, list }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -23,18 +30,27 @@ struct PanelView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .frame(width: Theme.panelWidth, height: Theme.panelMaxHeight)
+        .overlay(alignment: .top) {
+            if let toastText {
+                ToastView(text: toastText).padding(.top, 9)
+            }
+        }
         .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: Theme.cornerRadius, style: .continuous)
                 .strokeBorder(Theme.hairline, lineWidth: 0.5)
         }
         .overlay(alignment: .top) {
-            Rectangle()
-                .fill(Color.white.opacity(0.06))
-                .frame(height: 1)
-                .blur(radius: 0.5)
-                .padding(.horizontal, 1)
+            Rectangle().fill(Color.white.opacity(0.06))
+                .frame(height: 1).blur(radius: 0.5).padding(.horizontal, 1)
         }
+        .focusable()
+        .focused($focus, equals: .list)
+        .focusEffectDisabled()
+        .onKeyPress { handleKey($0) }
+        .onAppear { DispatchQueue.main.async { focus = .list } }
+        .onChange(of: query) { _, _ in selIndex = 0 }
+        .onChange(of: active) { _, _ in selIndex = 0 }
     }
 
     // MARK: Glass
@@ -64,7 +80,8 @@ struct PanelView: View {
                     .textFieldStyle(.plain)
                     .font(.system(size: 14))
                     .foregroundStyle(Theme.ink)
-                    .focused($searchFocused)
+                    .focused($focus, equals: .search)
+                    .onExitCommand { focus = .list }
             }
             .frame(height: 36)
             .padding(.horizontal, 12)
@@ -72,10 +89,10 @@ struct PanelView: View {
                         in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .strokeBorder(searchFocused ? Theme.accentRing : Color.white.opacity(0.09),
-                                  lineWidth: searchFocused ? 1 : 0.5))
-            .shadow(color: searchFocused ? Theme.accentSoft : .clear, radius: 3)
-            .animation(Theme.ease(0.3), value: searchFocused)
+                    .strokeBorder(focus == .search ? Theme.accentRing : Color.white.opacity(0.09),
+                                  lineWidth: focus == .search ? 1 : 0.5))
+            .shadow(color: focus == .search ? Theme.accentSoft : .clear, radius: 3)
+            .animation(Theme.ease(0.3), value: focus)
 
             gear
         }
@@ -106,63 +123,84 @@ struct PanelView: View {
         } else if filtered.isEmpty {
             noResults
         } else {
-            ScrollView(showsIndicators: true) {
-                LazyVStack(alignment: .leading, spacing: 2) {
-                    if !pinned.isEmpty && active != .pinned {
-                        sectionLabel("Pinned", subtitle: "· kept until you unpin", pinned: true)
-                        ForEach(pinned) { row($0) }
-                        if !recent.isEmpty {
-                            sectionLabel("Recent", subtitle: nil, pinned: false)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        if !pinned.isEmpty && active != .pinned {
+                            sectionLabel("Pinned", subtitle: "· kept until you unpin", pinned: true)
+                            ForEach(pinned) { rowView($0) }
+                            if !recent.isEmpty {
+                                sectionLabel("Recent", subtitle: nil, pinned: false)
+                            }
                         }
+                        ForEach(active == .pinned ? pinned : recent) { rowView($0) }
                     }
-                    ForEach(active == .pinned ? pinned : recent) { row($0) }
+                    .padding(.horizontal, 8)
+                    .padding(.top, 2)
+                    .padding(.bottom, 8)
                 }
-                .padding(.horizontal, 8)
-                .padding(.top, 2)
-                .padding(.bottom, 8)
+                .onChange(of: selIndex) { _, _ in
+                    if let id = selectedClip?.id {
+                        withAnimation(Theme.ease(0.2)) { proxy.scrollTo(id, anchor: .center) }
+                    }
+                }
             }
         }
     }
 
-    private func row(_ clip: Clip) -> some View {
-        ClipRow(clip: clip, imageURL: store.imageURL(for: clip))
+    private func rowView(_ clip: Clip) -> some View {
+        ClipRow(
+            clip: clip,
+            imageURL: store.imageURL(for: clip),
+            isSelected: clip.id == selectedClip?.id,
+            isEditing: editingID == clip.id,
+            onCopy: { copy(clip) },
+            onTogglePin: { togglePin(clip) },
+            onCommitEdit: { commitEdit(clip, $0) },
+            onCancelEdit: { cancelEdit() })
+        .id(clip.id)
+        .contextMenu { contextMenu(clip) }
+    }
+
+    @ViewBuilder
+    private func contextMenu(_ clip: Clip) -> some View {
+        Button { copy(clip) } label: { Label("Copy", systemImage: "doc.on.doc") }
+        Button { togglePin(clip) } label: {
+            Label(clip.isPinned ? "Unpin" : "Pin to top",
+                  systemImage: clip.isPinned ? "pin.slash" : "pin")
+        }
+        if clip.type != .image {
+            Button { beginEdit(clip) } label: { Label("Edit", systemImage: "pencil") }
+        }
+        Divider()
+        Button(role: .destructive) { delete(clip) } label: { Label("Delete", systemImage: "trash") }
     }
 
     private func sectionLabel(_ title: String, subtitle: String?, pinned: Bool) -> some View {
         HStack(spacing: 6) {
             if pinned {
-                Image(systemName: "pin.fill")
-                    .font(.system(size: 10))
-                    .foregroundStyle(Theme.ink3)
+                Image(systemName: "pin.fill").font(.system(size: 10)).foregroundStyle(Theme.ink3)
             }
             Text(title.uppercased())
-                .font(.system(size: 11, weight: .semibold))
-                .tracking(0.9)
+                .font(.system(size: 11, weight: .semibold)).tracking(0.9)
                 .foregroundStyle(Theme.ink3)
             if let subtitle {
-                Text(subtitle)
-                    .font(.system(size: 11))
-                    .foregroundStyle(Theme.ink4)
+                Text(subtitle).font(.system(size: 11)).foregroundStyle(Theme.ink4)
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 8)
-        .padding(.top, 8)
-        .padding(.bottom, 4)
+        .padding(.horizontal, 8).padding(.top, 8).padding(.bottom, 4)
     }
 
     // MARK: Empty states
 
     private var readyState: some View {
-        emptyBox(symbol: "doc.on.clipboard",
-                 title: "Stash is ready",
-                 message: "Copy something — it'll appear here.",
-                 gradientTile: true)
+        emptyBox(symbol: "doc.on.clipboard", title: "Stash is ready",
+                 message: "Copy something — it'll appear here.", gradientTile: true)
     }
 
     private var noResults: some View {
-        emptyBox(symbol: "magnifyingglass",
-                 title: "No clips match",
+        emptyBox(symbol: "magnifyingglass", title: "No clips match",
                  message: query.isEmpty ? "Nothing in \(active.label) yet." : "Nothing matches “\(query)”.",
                  gradientTile: false)
     }
@@ -181,17 +219,91 @@ struct PanelView: View {
                     .foregroundStyle(gradientTile ? AnyShapeStyle(.white) : AnyShapeStyle(Theme.ink3))
             }
             VStack(spacing: 4) {
-                Text(title)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Theme.ink)
-                Text(message)
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(Theme.ink3)
+                Text(title).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.ink)
+                Text(message).font(.system(size: 12.5)).foregroundStyle(Theme.ink3)
                     .multilineTextAlignment(.center)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(20)
+    }
+
+    // MARK: Actions
+
+    private func copy(_ clip: Clip) {
+        store.copyToClipboard(clip)
+        showToast("Copied")
+    }
+
+    private func togglePin(_ clip: Clip) {
+        let willPin = !clip.isPinned
+        store.togglePin(clip)
+        showToast(willPin ? "Pinned" : "Unpinned")
+    }
+
+    private func delete(_ clip: Clip) {
+        store.delete(clip)
+        showToast("Deleted")
+        clampSelection()
+    }
+
+    private func beginEdit(_ clip: Clip) { editingID = clip.id }
+
+    private func commitEdit(_ clip: Clip, _ text: String) {
+        if !text.isEmpty { store.update(clip, content: text); showToast("Saved") }
+        editingID = nil
+        focus = .list
+    }
+
+    private func cancelEdit() {
+        editingID = nil
+        focus = .list
+    }
+
+    private func showToast(_ text: String) {
+        toastToken += 1
+        let token = toastToken
+        withAnimation(Theme.ease(0.3)) { toastText = text }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) {
+            if token == toastToken {
+                withAnimation(Theme.ease(0.3)) { toastText = nil }
+            }
+        }
+    }
+
+    // MARK: Keyboard
+
+    private func handleKey(_ press: KeyPress) -> KeyPress.Result {
+        if editingID != nil { return .ignored } // the edit field owns keys
+
+        if press.modifiers.contains(.command) {
+            if press.key == KeyEquivalent("p") {
+                if let clip = selectedClip { togglePin(clip) }
+                return .handled
+            }
+            return .ignored
+        }
+
+        switch press.key {
+        case .upArrow:   moveSelection(-1); return .handled
+        case .downArrow: moveSelection(1);  return .handled
+        case .return:    if let clip = selectedClip { copy(clip) }; return .handled
+        case .delete, .deleteForward:
+            if let clip = selectedClip { delete(clip) }; return .handled
+        case .escape:    onClose(); return .handled
+        case KeyEquivalent("/"): focus = .search; return .handled
+        default: return .ignored
+        }
+    }
+
+    private func moveSelection(_ delta: Int) {
+        let count = orderedVisible.count
+        guard count > 0 else { return }
+        selIndex = min(max(0, selIndex + delta), count - 1)
+    }
+
+    private func clampSelection() {
+        selIndex = min(selIndex, max(0, orderedVisible.count - 1))
     }
 
     // MARK: Filtering
@@ -212,10 +324,16 @@ struct PanelView: View {
 
     private var pinned: [Clip] { filtered.filter(\.isPinned) }
     private var recent: [Clip] { filtered.filter { !$0.isPinned } }
+    private var orderedVisible: [Clip] { pinned + recent }
+
+    private var selectedClip: Clip? {
+        let visible = orderedVisible
+        guard visible.indices.contains(selIndex) else { return nil }
+        return visible[selIndex]
+    }
 
     private func searchBlob(_ clip: Clip) -> String {
         [clip.content, clip.sourceApp ?? "", clip.type.label, clip.preview]
-            .joined(separator: " ")
-            .lowercased()
+            .joined(separator: " ").lowercased()
     }
 }

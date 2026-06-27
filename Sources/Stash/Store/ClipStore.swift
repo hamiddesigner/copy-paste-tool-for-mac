@@ -2,15 +2,17 @@ import Foundation
 import AppKit
 
 /// Owns the clip history and the in-memory `clips` array the panel observes.
-/// Handles insert + consecutive-dedupe + image-file storage. (Pin / delete / search
-/// / 3h-cleanup land in later phases.)
-///
-/// Persistence is JSON-to-disk for now (see `Clip` for why). The public API is the
-/// same one a SwiftData-backed store would expose, so the later swap is contained.
+/// Insert + consecutive-dedupe + image storage + the user actions (copy / pin /
+/// delete / edit). Persistence is JSON-to-disk for now (see `Clip`); the public
+/// API matches what a SwiftData-backed store would expose.
 @MainActor
 final class ClipStore: ObservableObject {
 
     @Published private(set) var clips: [Clip] = []
+
+    /// Set by AppDelegate — lets a self-initiated clipboard write tell the monitor
+    /// to ignore the resulting change (so copy-back doesn't re-capture itself).
+    var suppressNextCapture: (() -> Void)?
 
     private let dir: URL
     private let imagesDir: URL
@@ -31,17 +33,16 @@ final class ClipStore: ObservableObject {
 
     // MARK: Reads
 
-    /// Absolute URL of an image clip's bitmap (Phase 3 thumbnails).
+    /// Absolute URL of an image clip's bitmap.
     func imageURL(for clip: Clip) -> URL? {
         guard let rel = clip.imageRelativePath else { return nil }
         return imagesDir.appendingPathComponent(rel)
     }
 
-    // MARK: Writes
+    // MARK: Capture insert
 
     func insert(_ captured: CapturedClip) {
-        // Dedupe consecutive identical clips: if the newest clip matches, just
-        // bump it to the top rather than storing a duplicate.
+        // Dedupe consecutive identical clips: bump the newest to the top instead.
         if let newest = clips.first, newest.contentHash == captured.contentHash {
             newest.createdAt = .now
             clips.sort { $0.createdAt > $1.createdAt }
@@ -71,6 +72,50 @@ final class ClipStore: ObservableObject {
         log(captured, action: "saved")
     }
 
+    // MARK: User actions
+
+    /// Writes the clip back to the system clipboard (then the user pastes with ⌘V).
+    func copyToClipboard(_ clip: Clip) {
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        switch clip.type {
+        case .image:
+            if let url = imageURL(for: clip), let image = NSImage(contentsOf: url) {
+                pb.writeObjects([image])
+            }
+        case .file:
+            let urls = clip.content
+                .components(separatedBy: "\n")
+                .filter { !$0.isEmpty }
+                .map { URL(fileURLWithPath: $0) as NSURL }
+            if urls.isEmpty { pb.setString(clip.content, forType: .string) }
+            else { pb.writeObjects(urls) }
+        default:
+            pb.setString(clip.content, forType: .string)
+        }
+        suppressNextCapture?() // don't re-capture our own write
+    }
+
+    func togglePin(_ clip: Clip) {
+        clip.isPinned.toggle()
+        clip.unpinnedAt = clip.isPinned ? nil : Date()
+        objectWillChange.send() // in-place mutation of a reference type
+        save()
+    }
+
+    func delete(_ clip: Clip) {
+        if let url = imageURL(for: clip) { try? FileManager.default.removeItem(at: url) }
+        clips.removeAll { $0.id == clip.id }
+        save()
+    }
+
+    func update(_ clip: Clip, content: String) {
+        clip.content = content
+        clip.contentHash = ClipboardMonitor.sha(content)
+        objectWillChange.send()
+        save()
+    }
+
     // MARK: Persistence (JSON)
 
     private func load() {
@@ -92,7 +137,7 @@ final class ClipStore: ObservableObject {
         }
     }
 
-    // MARK: Debug logging (Phase 2 verification)
+    // MARK: Debug logging
 
     private func log(_ c: CapturedClip, action: String) {
         let preview = c.content.isEmpty

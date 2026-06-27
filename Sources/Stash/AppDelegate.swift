@@ -18,7 +18,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // explicitly too so it holds regardless of how the binary is launched.
         NSApp.setActivationPolicy(.accessory)
 
-        panel = ClipPanel(store: store)
+        panel = ClipPanel(store: store, onClose: { [weak self] in self?.hidePanel() })
+        // A self-initiated copy-back tells the monitor to ignore that change.
+        store.suppressNextCapture = { [weak self] in self?.monitor.suppressNext() }
         monitor.start() // begin polling the clipboard
 
         setupStatusItem()
@@ -27,6 +29,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if ProcessInfo.processInfo.environment["STASH_SHOW_ON_LAUNCH"] == "1" {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
                 self?.showPanel()
+            }
+        }
+        if ProcessInfo.processInfo.environment["STASH_SELFTEST"] == "1" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                self?.runSelfTest()
             }
         }
     }
@@ -121,6 +128,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let monitor = outsideClickMonitor {
             NSEvent.removeMonitor(monitor)
             outsideClickMonitor = nil
+        }
+    }
+
+    // MARK: Self-test (STASH_SELFTEST=1) — verifies store actions without UI gestures.
+
+    private func runSelfTest() {
+        func report(_ s: String) { NSLog("%@", "SELFTEST \(s)") }
+        report("begin")
+        let temp = CapturedClip(type: .text, content: "SELFTEST-TEMP",
+                                sourceAppName: "selftest", sourceBundleID: nil,
+                                contentHash: ClipboardMonitor.sha("SELFTEST-TEMP-\(UUID())"))
+        store.insert(temp)
+        guard let clip = store.clips.first else { report("FAIL no clip"); return }
+        let startCount = store.clips.count
+
+        store.copyToClipboard(clip)
+        let pb = NSPasteboard.general.string(forType: .string) ?? ""
+        report("copy:     pasteboard=\(pb)  [\(pb == "SELFTEST-TEMP" ? "PASS" : "FAIL")]")
+
+        store.togglePin(clip)
+        report("pin:      isPinned=\(clip.isPinned)  [\(clip.isPinned ? "PASS" : "FAIL")]")
+        store.togglePin(clip)
+        report("unpin:    isPinned=\(clip.isPinned)  [\(!clip.isPinned ? "PASS" : "FAIL")]")
+
+        store.update(clip, content: "SELFTEST-EDITED")
+        report("edit:     content=\(clip.content)  [\(clip.content == "SELFTEST-EDITED" ? "PASS" : "FAIL")]")
+
+        // Verify the copy-back above did NOT create a duplicate clip (suppression).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+            guard let self else { return }
+            let suppressed = self.store.clips.count == startCount
+            report("suppress: count \(startCount)->\(self.store.clips.count)  [\(suppressed ? "PASS" : "FAIL")]")
+
+            self.store.delete(clip)
+            let gone = !self.store.clips.contains { $0.id == clip.id }
+            report("delete:   gone=\(gone)  [\(gone ? "PASS" : "FAIL")]")
+            report("done")
         }
     }
 }
