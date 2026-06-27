@@ -50,9 +50,13 @@ stays identical, so call sites don't change.
 
 ## 4. Archive & submit
 
-```
-Product ▸ Archive ▸ Distribute App ▸ App Store Connect
-```
+**On an Intel Mac you cannot archive locally** (the macOS-26-SDK Xcode is Apple-Silicon
+only). Two ways to ship:
+
+- **Cloud CI (recommended here):** [`SHIPPING-CI.md`](SHIPPING-CI.md) — a GitHub Actions
+  workflow archives on an Apple-Silicon runner and uploads to App Store Connect via an
+  API key. No local Xcode needed.
+- **On any Apple-Silicon Mac with Xcode:** `Product ▸ Archive ▸ Distribute App ▸ App Store Connect`.
 
 Verify before upload: no Dock icon (LSUIElement), capture/search/pin/edit/delete,
 3-hour auto-clear keeps pins, hotkey toggles the panel, settings persist.

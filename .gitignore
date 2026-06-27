@@ -9,6 +9,14 @@ build/
 # macOS
 .DS_Store
 
+# Secrets / signing — never commit
+*.p8
+*.p12
+*.mobileprovision
+*.provisionprofile
+ExportOptions.plist
+private_keys/
+
 # Xcode (when the MAS target is added later)
 *.xcuserstate
 xcuserdata/
