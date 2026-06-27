@@ -1,0 +1,59 @@
+# XcodeGen spec for the Mac App Store target.
+#
+# This generates Stash.xcodeproj from the same Swift sources the SwiftPM build uses.
+# It deliberately keeps the CLT-safe implementations (Codable+JSON persistence and
+# the native Carbon hotkey) so it compiles in Xcode with no dependencies. See MAS.md
+# for the optional swaps to SwiftData / KeyboardShortcuts.
+#
+#   brew install xcodegen   # if needed
+#   xcodegen generate       # regenerate Stash.xcodeproj after editing this file
+name: Stash
+options:
+  bundleIdPrefix: com.hamiddesignstudio
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: ""        # ← set your Apple Developer Team ID in Xcode (Signing & Capabilities)
+
+targets:
+  Stash:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources/Stash
+      - path: Assets.xcassets
+    settings:
+      base:
+        PRODUCT_NAME: Stash
+        PRODUCT_BUNDLE_IDENTIFIER: com.hamiddesignstudio.stash
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_ENTITLEMENTS: Stash.entitlements
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_HARDENED_RUNTIME: YES
+        COMBINE_HIDPI_IMAGES: YES
+        MARKETING_VERSION: "0.1.0"
+    info:
+      path: Stash-Info.plist
+      properties:
+        LSUIElement: true
+        CFBundleDisplayName: Stash
+        LSMinimumSystemVersion: "14.0"
+        NSHighResolutionCapable: true
+        NSHumanReadableCopyright: "© 2026 Hamid Design Studio"
+        NSPrincipalClass: NSApplication
+
+schemes:
+  Stash:
+    build:
+      targets:
+        Stash: all
+    run:
+      config: Debug
+    archive:
+      config: Release
