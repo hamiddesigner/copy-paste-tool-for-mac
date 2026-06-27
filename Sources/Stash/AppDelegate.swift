@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var panel: ClipPanel!
     private var outsideClickMonitor: Any?
     private var cleanupTimer: Timer?
+    private var screenshotBackdrop: NSWindow?
     private let hotKey = GlobalHotKey()
     private var cancellables = Set<AnyCancellable>()
 
@@ -38,6 +39,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .store(in: &cancellables)
 
         setupStatusItem()
+
+        // Screenshot hook: a clean dark backdrop so the glass samples it (not the
+        // live desktop) for marketing shots.
+        if ProcessInfo.processInfo.environment["STASH_SCREENSHOT"] == "1", let screen = NSScreen.main {
+            let backdrop = NSWindow(contentRect: screen.frame, styleMask: [.borderless],
+                                    backing: .buffered, defer: false)
+            backdrop.isOpaque = true
+            backdrop.backgroundColor = NSColor(srgbRed: 0.055, green: 0.055, blue: 0.075, alpha: 1)
+            backdrop.level = .normal
+            backdrop.setFrame(screen.frame, display: true)
+            backdrop.orderFrontRegardless()
+            screenshotBackdrop = backdrop
+        }
 
         // Debug hook for headless verification only (see build-app.sh / run).
         if ProcessInfo.processInfo.environment["STASH_SHOW_ON_LAUNCH"] == "1" {

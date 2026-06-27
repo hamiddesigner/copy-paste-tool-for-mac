@@ -54,7 +54,12 @@ struct PanelView: View {
         .focused($focus, equals: .list)
         .focusEffectDisabled()
         .onKeyPress { handleKey($0) }
-        .onAppear { DispatchQueue.main.async { focus = .list } }
+        .onAppear {
+            DispatchQueue.main.async { focus = .list }
+            if ProcessInfo.processInfo.environment["STASH_SHOW_SETTINGS"] == "1" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { showSettings = true }
+            }
+        }
         .onChange(of: query) { _, _ in selIndex = 0 }
         .onChange(of: active) { _, _ in selIndex = 0 }
     }
